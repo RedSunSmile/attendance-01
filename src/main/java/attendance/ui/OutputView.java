@@ -1,5 +1,6 @@
 package attendance.ui;
 
+import attendance.domain.AttendanceJudge;
 import attendance.domain.RiskCrew;
 import camp.nextstep.edu.missionutils.Console;
 import camp.nextstep.edu.missionutils.DateTimes;
@@ -28,28 +29,24 @@ public class OutputView {
         System.out.println();
     }
 
-    public void printModify(LocalDateTime oldRecord, String oldResult, LocalDateTime nowDate, String newResult) {
+    public void printModify(LocalDateTime oldRecord,  LocalDateTime nowDate) {
         System.out.println();
-        if (oldRecord == null) {
-            System.out.printf("%d월 %02d일 %s --:-- (%s) -> %s (%s) 수정 완료!%n",
-                    nowDate.getMonthValue(),
-                    nowDate.getDayOfMonth(),
-                    nowDate.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN),
-                    oldResult,
-                    nowDate.toLocalTime(),
-                    newResult);
-            System.out.println();
-            return;
-        }
         System.out.printf("%d월 %02d일 %s %s (%s) -> %s (%s) 수정 완료!%n",
-                oldRecord.getMonthValue(),
-                oldRecord.getDayOfMonth(),
-                oldRecord.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN),
-                oldRecord.toLocalTime(),
-                oldResult,
+                nowDate.getMonthValue(),
+                nowDate.getDayOfMonth(),
+                nowDate.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN),
+                formatOldTime(oldRecord),
+                AttendanceJudge.judge(oldRecord),
                 nowDate.toLocalTime(),
-                newResult);
+                AttendanceJudge.judge(nowDate));
         System.out.println();
+    }
+
+    private String formatOldTime(LocalDateTime oldRecord) {
+        if (oldRecord == null) {
+            return "--:--";
+        }
+        return oldRecord.toLocalTime().toString();
     }
 
     public void printRecordTitle(String nickname) {

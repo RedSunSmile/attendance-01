@@ -5,11 +5,12 @@ import camp.nextstep.edu.missionutils.DateTimes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class Crews {
     private final List<String> nickname;
@@ -24,51 +25,58 @@ public class Crews {
         return nickname;
     }
 
-    public List<RiskCrew> takeRiskCrews() {
-        List<RiskCrew> riskCrews = new ArrayList<>();
-        for (String nickName : takeNickname()) {
-            AttendanceCount count = countAttendance(nickName);
-            String grade = AttendanceJudge.judgeCrew(count.takeLate(), count.takeAbsent());
-            if (grade.isEmpty()) {
-                continue;
-            }
-            RiskCrew riskCrew = new RiskCrew(nickName, count, grade);
-            riskCrews.add(riskCrew);
-        }
+//    public List<RiskCrew> takeRiskCrews() {
+//        List<RiskCrew> riskCrews = new ArrayList<>();
+//        for (String nickName : takeNickname()) {
+//            AttendanceCount count = countAttendance(nickName);
+//            String grade = AttendanceJudge.judgeCrew(count.takeLate(), count.takeAbsent());
+//            if (grade.isEmpty()) {
+//                continue;
+//            }
+//            RiskCrew riskCrew = new RiskCrew(nickName, count, grade);
+//            riskCrews.add(riskCrew);
+//        }
+//
+//        riskCrews.sort(Comparator.comparing(RiskCrew::takeGradeOrder)
+//                .thenComparing(RiskCrew::takeScore, Comparator.reverseOrder())
+//                .thenComparing(RiskCrew::takeNickName));
+//        return riskCrews;
+//    }
 
-        riskCrews.sort(Comparator.comparing(RiskCrew::takeGradeOrder)
-                .thenComparing(RiskCrew::takeScore, Comparator.reverseOrder())
-                .thenComparing(RiskCrew::takeNickName));
-        return riskCrews;
+    public List<RiskCrew> takeRiskCrews() {
+
+        return takeNickname().stream()
+                .map(nickName -> {
+                    AttendanceCount count = countAttendance(nickName);
+                    String grade = AttendanceJudge.judgeCrew(count.takeLate(), count.takeAbsent());
+                    return new RiskCrew(nickName, count, grade);
+                })
+                .filter(riskCrew -> !riskCrew.takeGrade().isEmpty())
+                .sorted(Comparator.comparing(RiskCrew::takeGradeOrder)
+                        .thenComparing(RiskCrew::takeScore, Comparator.reverseOrder())
+                        .thenComparing(RiskCrew::takeNickName))
+                .toList();
     }
 
     public static List<String> readNickname() {
         List<String> lines = readLines();
-        List<String> namePart = new ArrayList<>();
-        for (int i = 1; i < lines.size(); i++) {
-            String line = lines.get(i);
-            String[] parts = line.split(",");
-            if (!namePart.contains(parts[0])) {
-                namePart.add(parts[0]);
-            }
-        }
-        return namePart;
+        return lines.stream()
+                .skip(1)
+                .map(line -> line.split(",")[0])
+                .distinct()
+                .toList();
     }
 
     public Map<String, List<LocalDateTime>> readRecords() {
         List<String> lines = readLines();
-        Map<String, List<LocalDateTime>> records = new HashMap<>();
-        for (int i = 1; i < lines.size(); i++) {
-            String line = lines.get(i);
-            String[] section = line.split(",");
-            String name = section[0];
-            LocalDateTime dateTime = LocalDateTime.parse(section[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-            if (!records.containsKey(name)) {
-                records.put(name, new ArrayList<>());
-            }
-            records.get(name).add(dateTime);
-        }
-        return records;
+        Map<String,List<LocalDateTime>> grouped=lines.stream()
+                .skip(1)
+                .map(line -> line.split(","))
+                .collect(Collectors.groupingBy(parts->parts[0],
+                Collectors.mapping(
+                        parts->LocalDateTime.parse(parts[1],DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
+                        Collectors.toCollection(ArrayList::new))));
+        return grouped;
     }
 
     public void validNicknames(String name) {
@@ -86,14 +94,12 @@ public class Crews {
         }
     }
 
-    public LocalDateTime findRecord(String basket, LocalDate date) {
-        LocalDateTime oldRecord = null;
-        for (LocalDateTime record : records.get(basket)) {
-            if (record.toLocalDate().equals(date)) {
-                oldRecord = record;
-            }
-        }
-        return oldRecord;
+    public Optional<LocalDateTime> findRecord(String basket, LocalDate date) {
+        Optional<LocalDateTime> dateTime = records.get(basket).stream()
+                .filter(record -> record.toLocalDate().equals(date))
+                .findFirst();
+
+        return dateTime;
     }
 
     public void addRecord(String name, LocalDateTime dateTime) {
@@ -113,25 +119,14 @@ public class Crews {
     }
 
     public AttendanceCount countAttendance(String name) {
-        int attend = 0, late = 0, absent = 0;
-        for (int day = 1; day < DateTimes.now().getDayOfMonth(); day++) {
-            LocalDate date = DateTimes.now().toLocalDate().withDayOfMonth(day);
-            if (date.getMonthValue() == 12 && day == 25) {
-                continue;
-            }
-            if (date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY) {
-                continue;
-            }
-            LocalDateTime record = findRecord(name, date);
-            if (record == null) {
-                absent++;
-                continue;
-            }
-            String result = AttendanceJudge.judge(record);
-            if (result.equals("출석")) attend++;
-            if (result.equals("지각")) late++;
-            if (result.equals("결석")) absent++;
-        }
+        List<String> results = IntStream.range(1, DateTimes.now().getDayOfMonth())
+                .mapToObj(day -> DateTimes.now().toLocalDate().withDayOfMonth(day))
+                .filter(date -> !AttendanceJudge.isNotSchoolDay(date))
+                .map(date -> AttendanceJudge.judge(findRecord(name, date).orElse(null)))
+                .toList();
+        int attend = (int) results.stream().filter(result -> result.equals("출석")).count();
+        int late = (int) results.stream().filter(result -> result.equals("지각")).count();
+        int absent = (int) results.stream().filter(result -> result.equals("결석")).count();
         return new AttendanceCount(attend, late, absent);
     }
 }

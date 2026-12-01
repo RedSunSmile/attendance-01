@@ -50,9 +50,9 @@ public class CrewsTest {
     void 닉네임과_날짜로_등교시간을_찾는다() {
         String name = "빙티";
         Crews crews = new Crews(List.of(name));
-        assertThat(crews.findRecord(name, LocalDate.of(2024, 12, 9))).isNull();
+        assertThat(crews.findRecord(name, LocalDate.of(2024, 12, 9))).isEmpty();
         assertThat(crews.findRecord("빙티", LocalDate.of(2024, 12, 3)))
-                .isEqualTo(LocalDateTime.of(2024, 12, 3, 10, 7));
+                .contains(LocalDateTime.of(2024, 12, 3, 10, 7));
     }
 
 
